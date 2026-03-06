@@ -1,9 +1,16 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Rialo Quiz</title>
+    <title>Rialo Quiz — Test Your Knowledge</title>
+    <meta name="description" content="Think you know Rialo? Take the 20-question quiz and share your score with friends." />
+    <meta property="og:title" content="Rialo Quiz — Test Your Knowledge" />
+    <meta property="og:description" content="20 questions. One timer. How well do you know Rialo?" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Rialo Quiz" />
+    <meta name="twitter:description" content="20 questions. One timer. How well do you know Rialo?" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -46,6 +53,7 @@
               <li>Answer each question before moving to the next. You can't go back!</li>
               <li>Your name and avatar are saved on this device for next time.</li>
               <li>When you finish, you'll get a score card that you can share with your friends.</li>
+              <li>Use keys <kbd>1</kbd>–<kbd>4</kbd> to pick an answer, then <kbd>Enter</kbd> to confirm.</li>
             </ul>
             <p class="tip">Ready? Tap start or press <kbd>Enter</kbd>.</p>
             <div class="panel-actions">
@@ -64,8 +72,9 @@
           <div class="panel-body">
             <div class="quiz-progress">
               <div class="progress-labels">
-                <span id="questionCounter">Question 1 of 20</span>
-                <span id="scoreCounter">Score: 0</span>
+                <span id="questionCounter" aria-live="polite">Question 1 of 20</span>
+                <span id="streakCounter" class="streak-counter" aria-live="polite"></span>
+                <span id="scoreCounter" aria-live="polite">Score: 0</span>
               </div>
               <div class="progress-track">
                 <div id="progressFill" class="progress-fill"></div>
@@ -90,12 +99,17 @@
               <span class="eyebrow">Final Score</span>
               <h2 id="finalScore">0 / 20</h2>
               <p id="scoreMessage"></p>
+              <div class="score-stats" id="scoreStats"></div>
             </div>
             <div class="result-actions">
               <button id="retryQuizBtn" class="btn btn-secondary">Try Again</button>
               <button id="copyImageBtn" class="btn btn-primary">Copy Score Image</button>
               <button id="shareToXBtn" class="btn btn-ghost">Share to X</button>
             </div>
+            <details class="answer-review" id="answerReview">
+              <summary>Review Your Answers</summary>
+              <ol id="answerReviewList" class="answer-review-list"></ol>
+            </details>
             <canvas id="scoreCanvas" width="1200" height="675" class="score-canvas" aria-hidden="true"></canvas>
           </div>
         </section>
@@ -113,7 +127,7 @@
       </footer>
     </div>
 
-    <section id="profileModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+    <section id="profileModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle" aria-hidden="true">
       <div class="modal-content">
         <button id="closeProfileModal" class="modal-close" aria-label="Close profile form">&times;</button>
         <h2 id="profileModalTitle">Who&rsquo;s taking the quiz?</h2>
