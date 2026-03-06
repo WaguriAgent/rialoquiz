@@ -52,6 +52,10 @@ input {
   font-family: inherit;
 }
 
+button {
+  cursor: pointer;
+}
+
 .glow {
   position: fixed;
   inset: 0;
@@ -238,6 +242,18 @@ h2 {
 
 .panel.active {
   display: block;
+  animation: panelIn 350ms ease-out;
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .panel-body {
@@ -575,6 +591,12 @@ h2 {
 #countdownText {
   font-size: 4rem;
   margin: 0;
+  animation: countdownPulse 1s ease-in-out infinite;
+}
+
+@keyframes countdownPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.85; }
 }
 
 .timer {
@@ -590,5 +612,175 @@ h2 {
   width: 100%;
   background-color: var(--color-accent);
   border-radius: inherit;
-  transition: width 0.1s linear;
+  transition: width 0.1s linear, background-color 0.3s ease;
+}
+
+.timer-fill.warning {
+  background-color: #f0c040;
+}
+
+.timer-fill.danger {
+  background-color: var(--color-secondary);
+}
+
+/* Streak counter */
+.streak-counter {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--color-accent);
+  transition: opacity var(--transition-base);
+}
+
+.streak-counter:empty {
+  display: none;
+}
+
+/* Answer number badges */
+.answer-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.answer-badge {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(117, 134, 150, 0.15);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  transition: background var(--transition-base), color var(--transition-base);
+}
+
+.answer-option.selected .answer-badge {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.answer-option.correct .answer-badge {
+  background: var(--color-accent);
+  color: #111;
+}
+
+.answer-option.incorrect .answer-badge {
+  background: var(--color-secondary);
+  color: #fff;
+}
+
+/* Answer option entrance */
+@keyframes answerSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.answer-option {
+  animation: answerSlideIn 250ms ease-out both;
+}
+
+.answer-option:nth-child(2) { animation-delay: 40ms; }
+.answer-option:nth-child(3) { animation-delay: 80ms; }
+.answer-option:nth-child(4) { animation-delay: 120ms; }
+
+/* Score stats chips */
+.score-stats {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: rgba(117, 134, 150, 0.1);
+  border: 1px solid rgba(117, 134, 150, 0.15);
+}
+
+.stat-chip.correct { color: var(--color-accent); }
+.stat-chip.incorrect { color: var(--color-secondary); }
+.stat-chip.streak { color: #f0c040; }
+
+/* Answer review */
+.answer-review {
+  text-align: left;
+  width: 100%;
+}
+
+.answer-review summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 12px 0;
+  color: var(--color-text-muted);
+  transition: color var(--transition-base);
+}
+
+.answer-review summary:hover {
+  color: var(--color-text);
+}
+
+.answer-review-list {
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  counter-reset: review;
+}
+
+.review-item {
+  counter-increment: review;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: rgba(28, 26, 26, 0.8);
+  border-left: 3px solid var(--color-accent);
+  font-size: 0.9rem;
+}
+
+.review-item.wrong {
+  border-left-color: var(--color-secondary);
+}
+
+.review-item .review-q {
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--color-text);
+}
+
+.review-item .review-a {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.review-item .review-a span {
+  font-weight: 600;
+}
+
+.review-correct {
+  color: var(--color-accent);
+}
+
+.review-wrong {
+  color: var(--color-secondary);
+}
+
+/* Button active press state */
+.btn:active {
+  transform: translateY(1px) !important;
 }

@@ -1,15 +1,14 @@
-﻿const STORAGE_KEY = "rialoQuizProfile";
+const STORAGE_KEY = "rialoQuizProfile";
 const TOTAL_QUESTIONS = 20;
+const BASE_QUESTION_TIME = 4000;
+const BONUS_PER_CORRECT = 2000;
+const TIMER_WARNING_THRESHOLD = 0.35;
+const TIMER_DANGER_THRESHOLD = 0.15;
 
 const questions = [
   {
     prompt: "Spell Rialo",
-    options: [
-      "Rialo",
-      "Realo",
-      "Railo",
-      "RialORCA"
-    ],
+    options: ["Rialo", "Realo", "Railo", "RialORCA"],
     answer: 0
   },
   {
@@ -210,6 +209,7 @@ const dom = {
   quizResult: document.getElementById("quizResult"),
   questionCounter: document.getElementById("questionCounter"),
   scoreCounter: document.getElementById("scoreCounter"),
+  streakCounter: document.getElementById("streakCounter"),
   progressFill: document.getElementById("progressFill"),
   timerFill: document.getElementById("timerFill"),
   questionText: document.getElementById("questionText"),
@@ -217,6 +217,7 @@ const dom = {
   nextQuestionBtn: document.getElementById("nextQuestionBtn"),
   finalScore: document.getElementById("finalScore"),
   scoreMessage: document.getElementById("scoreMessage"),
+  scoreStats: document.getElementById("scoreStats"),
   retryQuizBtn: document.getElementById("retryQuizBtn"),
   copyImageBtn: document.getElementById("copyImageBtn"),
   shareToXBtn: document.getElementById("shareToXBtn"),
@@ -225,7 +226,8 @@ const dom = {
   profileForm: document.getElementById("profileForm"),
   nameInput: document.getElementById("nameInput"),
   handleInput: document.getElementById("handleInput"),
-  scoreCanvas: document.getElementById("scoreCanvas")
+  scoreCanvas: document.getElementById("scoreCanvas"),
+  answerReviewList: document.getElementById("answerReviewList")
 };
 
 let profile = null;
@@ -238,6 +240,10 @@ let lastCanvasRender = Promise.resolve();
 let questionTimer = null;
 let timerInterval = null;
 let bonusTime = 0;
+let currentStreak = 0;
+let maxStreak = 0;
+let answerHistory = [];
+let shuffledOptionMap = [];
 
 function shuffle(array) {
   const copy = [...array];
@@ -303,6 +309,7 @@ function applyProfile(nextProfile) {
 
 function openProfileModal() {
   dom.profileModal.classList.add("visible");
+  dom.profileModal.setAttribute("aria-hidden", "false");
   dom.nameInput.value = profile?.name ?? "";
   dom.handleInput.value = profile?.handle ?? "";
   dom.nameInput.focus();
@@ -310,6 +317,7 @@ function openProfileModal() {
 
 function closeProfileModal() {
   dom.profileModal.classList.remove("visible");
+  dom.profileModal.setAttribute("aria-hidden", "true");
 }
 
 function ensureProfile() {
@@ -328,21 +336,41 @@ function updateProgress() {
   dom.progressFill.style.width = `${width}%`;
 }
 
+function updateStreakDisplay() {
+  if (currentStreak >= 2) {
+    dom.streakCounter.textContent = `${currentStreak} streak`;
+  } else {
+    dom.streakCounter.textContent = "";
+  }
+}
+
 function renderAnswers(question) {
   dom.answers.innerHTML = "";
-  question.options.forEach((option, index) => {
+  shuffledOptionMap = shuffle([...Array(question.options.length).keys()]);
+
+  shuffledOptionMap.forEach((originalIndex, displayIndex) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "answer-option";
-    button.textContent = option;
-    button.addEventListener("click", () => selectAnswer(button, index));
+    button.dataset.originalIndex = originalIndex;
+
+    const badge = document.createElement("span");
+    badge.className = "answer-badge";
+    badge.textContent = displayIndex + 1;
+
+    const text = document.createElement("span");
+    text.textContent = question.options[originalIndex];
+
+    button.appendChild(badge);
+    button.appendChild(text);
+    button.addEventListener("click", () => selectAnswer(button, originalIndex));
     dom.answers.appendChild(button);
   });
 }
 
-function selectAnswer(button, index) {
+function selectAnswer(button, originalIndex) {
   if (awaitingReveal) return;
-  selectedAnswerIndex = index;
+  selectedAnswerIndex = originalIndex;
   dom.nextQuestionBtn.disabled = false;
   Array.from(dom.answers.children).forEach((child) => child.classList.remove("selected"));
   button.classList.add("selected");
@@ -366,17 +394,33 @@ function revealAnswer() {
   const buttons = Array.from(dom.answers.children);
   awaitingReveal = true;
 
-  if (selectedAnswerIndex === question.answer) {
+  const wasCorrect = selectedAnswerIndex === question.answer;
+
+  if (wasCorrect) {
     score += 1;
-    bonusTime += 2000; // Add 2 seconds for correct answer
+    bonusTime += BONUS_PER_CORRECT;
+    currentStreak += 1;
+    maxStreak = Math.max(maxStreak, currentStreak);
     dom.scoreCounter.textContent = `Score: ${score}`;
+  } else {
+    currentStreak = 0;
   }
 
-  buttons.forEach((button, index) => {
+  updateStreakDisplay();
+
+  answerHistory.push({
+    prompt: question.prompt,
+    userAnswer: selectedAnswerIndex !== null ? question.options[selectedAnswerIndex] : "(no answer — time ran out)",
+    correctAnswer: question.options[question.answer],
+    wasCorrect
+  });
+
+  buttons.forEach((button) => {
+    const origIdx = parseInt(button.dataset.originalIndex, 10);
     button.disabled = true;
-    if (index === question.answer) {
+    if (origIdx === question.answer) {
       button.classList.add("correct");
-    } else if (index === selectedAnswerIndex) {
+    } else if (origIdx === selectedAnswerIndex) {
       button.classList.add("incorrect");
     }
   });
@@ -414,9 +458,14 @@ function startQuiz() {
     shuffledQuestions = shuffle(questions);
     currentQuestionIndex = 0;
     score = 0;
+    bonusTime = 0;
+    currentStreak = 0;
+    maxStreak = 0;
+    answerHistory = [];
     awaitingReveal = false;
     dom.progressFill.style.width = "0%";
     dom.scoreCounter.textContent = "Score: 0";
+    dom.streakCounter.textContent = "";
     showPanel(dom.quizCore);
     showQuestion();
   }, 4000);
@@ -426,16 +475,25 @@ function startQuestionTimer() {
   clearInterval(timerInterval);
   clearTimeout(questionTimer);
 
-  const questionTime = 4000 + bonusTime; // 4 seconds + bonus
-  bonusTime = 0; // Reset bonus time
+  const questionTime = BASE_QUESTION_TIME + bonusTime;
+  bonusTime = 0;
   let timeRemaining = questionTime;
   dom.timerFill.style.width = "100%";
   dom.timerFill.style.transition = "width 0.1s linear";
+  dom.timerFill.classList.remove("warning", "danger");
 
   timerInterval = setInterval(() => {
     timeRemaining -= 100;
-    const width = (timeRemaining / questionTime) * 100;
-    dom.timerFill.style.width = `${width}%`;
+    const ratio = timeRemaining / questionTime;
+    dom.timerFill.style.width = `${ratio * 100}%`;
+
+    if (ratio <= TIMER_DANGER_THRESHOLD) {
+      dom.timerFill.classList.add("danger");
+      dom.timerFill.classList.remove("warning");
+    } else if (ratio <= TIMER_WARNING_THRESHOLD) {
+      dom.timerFill.classList.add("warning");
+      dom.timerFill.classList.remove("danger");
+    }
   }, 100);
 
   questionTimer = setTimeout(() => {
@@ -452,6 +510,50 @@ function getScoreMessage(totalScore) {
   return "Time to hit the Rialo primer and try again.";
 }
 
+function renderScoreStats() {
+  const incorrect = TOTAL_QUESTIONS - score;
+  dom.scoreStats.innerHTML = "";
+
+  const chips = [
+    { label: `${score} correct`, cls: "correct" },
+    { label: `${incorrect} wrong`, cls: "incorrect" },
+    { label: `${maxStreak} best streak`, cls: "streak" }
+  ];
+
+  chips.forEach(({ label, cls }) => {
+    const chip = document.createElement("span");
+    chip.className = `stat-chip ${cls}`;
+    chip.textContent = label;
+    dom.scoreStats.appendChild(chip);
+  });
+}
+
+function renderAnswerReview() {
+  dom.answerReviewList.innerHTML = "";
+
+  answerHistory.forEach((entry, i) => {
+    const li = document.createElement("li");
+    li.className = `review-item${entry.wasCorrect ? "" : " wrong"}`;
+
+    const q = document.createElement("div");
+    q.className = "review-q";
+    q.textContent = `${i + 1}. ${entry.prompt}`;
+
+    const a = document.createElement("div");
+    a.className = "review-a";
+
+    if (entry.wasCorrect) {
+      a.innerHTML = `Your answer: <span class="review-correct">${entry.userAnswer}</span>`;
+    } else {
+      a.innerHTML = `Your answer: <span class="review-wrong">${entry.userAnswer}</span> &mdash; Correct: <span class="review-correct">${entry.correctAnswer}</span>`;
+    }
+
+    li.appendChild(q);
+    li.appendChild(a);
+    dom.answerReviewList.appendChild(li);
+  });
+}
+
 function finishQuiz() {
   showPanel(dom.quizResult);
   dom.finalScore.textContent = `${score} / ${TOTAL_QUESTIONS}`;
@@ -459,6 +561,8 @@ function finishQuiz() {
   dom.progressFill.style.width = "100%";
   awaitingReveal = false;
   selectedAnswerIndex = null;
+  renderScoreStats();
+  renderAnswerReview();
   lastCanvasRender = renderScoreCanvas();
 }
 
@@ -467,8 +571,10 @@ function resetQuiz() {
   dom.progressFill.style.width = "0%";
   dom.scoreCounter.textContent = "Score: 0";
   dom.questionCounter.textContent = `Question 1 of ${TOTAL_QUESTIONS}`;
+  dom.streakCounter.textContent = "";
   dom.answers.innerHTML = "";
   dom.questionText.textContent = "";
+  dom.timerFill.classList.remove("warning", "danger");
 }
 
 async function renderScoreCanvas() {
@@ -479,15 +585,18 @@ async function renderScoreCanvas() {
 
   ctx.clearRect(0, 0, width, height);
 
-  const bgImage = new Image();
-  bgImage.src = 'bg.jpeg';
-
-  await new Promise((resolve, reject) => {
-    bgImage.onload = resolve;
-    bgImage.onerror = reject;
-  });
-
-  ctx.drawImage(bgImage, 0, 0, width, height);
+  try {
+    const bgImage = new Image();
+    bgImage.src = "bg.jpeg";
+    await new Promise((resolve, reject) => {
+      bgImage.onload = resolve;
+      bgImage.onerror = reject;
+    });
+    ctx.drawImage(bgImage, 0, 0, width, height);
+  } catch {
+    ctx.fillStyle = "#0a0a0a";
+    ctx.fillRect(0, 0, width, height);
+  }
 
   ctx.fillStyle = "rgba(117, 134, 150, 0.2)";
   ctx.fillRect(80, 120, width - 160, height - 240);
@@ -515,9 +624,13 @@ async function renderScoreCanvas() {
   ctx.font = "22px 'Inter'";
   ctx.fillText(`Handle: @${profile.handle}`, 130, 460);
 
+  ctx.fillStyle = "#f0c040";
+  ctx.font = "22px 'Inter'";
+  ctx.fillText(`Best Streak: ${maxStreak}`, 130, 500);
+
   ctx.fillStyle = "#efefef";
   ctx.font = "26px 'Inter'";
-  ctx.fillText(new Date().toLocaleDateString(), 130, 520);
+  ctx.fillText(new Date().toLocaleDateString(), 130, 545);
 
   await paintProfileAvatar(ctx);
   await paintBadge(ctx);
@@ -526,15 +639,12 @@ async function renderScoreCanvas() {
 async function paintProfileAvatar(ctx) {
   try {
     const response = await fetch(getAvatarUrl(profile.handle));
-    if (!response.ok) {
-      throw new Error('Avatar response not ok');
-    }
+    if (!response.ok) throw new Error("Avatar response not ok");
     const blob = await response.blob();
     const imageURL = URL.createObjectURL(blob);
 
     return new Promise((resolve) => {
       const image = new Image();
-      // No need for crossOrigin here because the blob URL is same-origin
       image.onload = () => {
         const size = 140;
         const x = 940;
@@ -547,43 +657,46 @@ async function paintProfileAvatar(ctx) {
         ctx.clip();
         ctx.drawImage(image, x, y, size, size);
         ctx.restore();
-        URL.revokeObjectURL(imageURL); // Clean up the object URL
+        URL.revokeObjectURL(imageURL);
         resolve();
       };
-      image.onerror = (err) => {
-        console.error("Failed to draw avatar from blob:", err);
+      image.onerror = () => {
         URL.revokeObjectURL(imageURL);
         resolve();
       };
       image.src = imageURL;
     });
   } catch (error) {
-    console.error("Failed to fetch profile avatar:", error);
+    console.warn("Failed to fetch profile avatar:", error);
   }
 }
 
 async function paintBadge(ctx) {
-  const x = 940;
-  const y = 420;
+  try {
+    const x = 940;
+    const y = 420;
 
-  const logo = new Image();
-  logo.src = 'rialologo.png';
-  await new Promise(resolve => { logo.onload = resolve; });
+    const logo = new Image();
+    logo.src = "rialologo.png";
+    await new Promise((resolve, reject) => {
+      logo.onload = resolve;
+      logo.onerror = reject;
+    });
 
-  const logoWidth = 120;
-  const logoHeight = (logo.height / logo.width) * logoWidth;
+    const logoWidth = 120;
+    const logoHeight = (logo.height / logo.width) * logoWidth;
+    const badgeX = x + (160 - logoWidth) / 2;
+    const badgeY = y + (64 - logoHeight) / 2;
 
-  // Center the badge area around the original coordinates
-  const badgeX = x + (160 - logoWidth) / 2;
-  const badgeY = y + (64 - logoHeight) / 2;
-
-  ctx.save();
-  ctx.fillStyle = "#e9e3d5";
-  drawRoundedRect(ctx, badgeX, badgeY, logoWidth, logoHeight, 8); // Using 8 as radius
-  ctx.fill();
-
-  ctx.drawImage(logo, badgeX, badgeY, logoWidth, logoHeight);
-  ctx.restore();
+    ctx.save();
+    ctx.fillStyle = "#e9e3d5";
+    drawRoundedRect(ctx, badgeX, badgeY, logoWidth, logoHeight, 8);
+    ctx.fill();
+    ctx.drawImage(logo, badgeX, badgeY, logoWidth, logoHeight);
+    ctx.restore();
+  } catch {
+    console.warn("Badge logo could not be loaded");
+  }
 }
 
 async function copyScoreImage() {
@@ -611,12 +724,13 @@ async function copyScoreImage() {
       link.download = "rialo-quiz-score.png";
       link.href = URL.createObjectURL(blob);
       link.click();
+      URL.revokeObjectURL(link.href);
     }
   }, "image/png");
 }
 
 function shareScoreToX() {
-  const tweetText = `I just scored ${score}/${TOTAL_QUESTIONS} on the Rialo Quiz! Test your knowledge: ${window.location.href} `;
+  const tweetText = `I just scored ${score}/${TOTAL_QUESTIONS} on the Rialo Quiz! (${maxStreak} best streak) Test your knowledge: ${window.location.href} `;
   const url = new URL("https://twitter.com/intent/tweet");
   url.searchParams.set("text", tweetText);
   window.open(url.toString(), "_blank", "noopener");
@@ -649,26 +763,39 @@ dom.nextQuestionBtn.addEventListener("click", () => {
   revealAnswer();
 });
 
-dom.retryQuizBtn.addEventListener("click", () => {
-  resetQuiz();
-});
-
-dom.copyImageBtn.addEventListener("click", () => {
-  copyScoreImage();
-});
-
+dom.retryQuizBtn.addEventListener("click", resetQuiz);
+dom.copyImageBtn.addEventListener("click", copyScoreImage);
 dom.shareToXBtn.addEventListener("click", shareScoreToX);
-
 dom.editProfileBtn.addEventListener("click", openProfileModal);
 dom.editProfileHero.addEventListener("click", openProfileModal);
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && dom.profileModal.classList.contains("visible")) {
-    closeProfileModal();
+  if (dom.profileModal.classList.contains("visible")) {
+    if (event.key === "Escape") closeProfileModal();
+    return;
   }
 
-  if (event.key === "Enter" && dom.preQuiz.classList.contains("active")) {
-    startQuiz();
+  if (event.key === "Enter") {
+    if (dom.preQuiz.classList.contains("active")) {
+      startQuiz();
+      return;
+    }
+    if (dom.quizCore.classList.contains("active") && selectedAnswerIndex !== null && !awaitingReveal) {
+      revealAnswer();
+      return;
+    }
+  }
+
+  if (dom.quizCore.classList.contains("active") && !awaitingReveal) {
+    const keyNum = parseInt(event.key, 10);
+    if (keyNum >= 1 && keyNum <= 4) {
+      const buttons = Array.from(dom.answers.children);
+      const targetButton = buttons[keyNum - 1];
+      if (targetButton && !targetButton.disabled) {
+        const origIdx = parseInt(targetButton.dataset.originalIndex, 10);
+        selectAnswer(targetButton, origIdx);
+      }
+    }
   }
 });
 
